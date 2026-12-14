@@ -20,7 +20,7 @@ cp .env.example .env    # lalu ganti semua password "change-me-*"
 | **RabbitMQ 3.13** | 5672 → 5672 (AMQP) <br> 15672 → 15672 (Management) | `http://localhost:15672` |
 | **EMQX 5.8 (MQTT)** | 1883 → 1883 (MQTT) <br> 8083 → 8083 (MQTT/WebSocket) <br> 18083 → 18083 (Dashboard) | `http://localhost:18083` |
 | **Redis 7** | 6379 → 6379 | RedisInsight. AOF persistence aktif |
-| **MediaMTX** | 8554 (RTSP), 8000-8001/udp (RTP/RTCP), 1935 (RTMP), 8888 (HLS), 8889 (WebRTC), 8189 tcp+udp (WebRTC ICE), 8890/udp (SRT), 9997 (API), 9998 (metrics) | HLS: `http://localhost:8888/<path>` <br> WebRTC: `http://localhost:8889/<path>` |
+| **MediaMTX** | 8554 (RTSP), 8000-8001/udp (RTP/RTCP), 1935 (RTMP), 8888 (HLS), 8889 (WebRTC), 8189 tcp+udp (WebRTC ICE), 8890/udp (SRT), 9997 (API, 127.0.0.1 saja), 9996 (playback, 127.0.0.1 saja), 9998 (metrics) | HLS: `http://localhost:8888/<path>` <br> WebRTC: `http://localhost:8889/<path>` |
 | **ClickHouse 25.8 LTS** | 8123 → 8123 (HTTP) <br> 9000 → 9000 (Native) | `http://localhost:8123/play` |
 | **DuckDB** | – (embedded, CLI di host) | `duckdb data/duckdb/homelab.duckdb` |
 

@@ -33,6 +33,14 @@ authInternalUsers:
 api: yes
 apiAddress: :9997
 
+# Playback server: list & ambil klip rekaman per rentang waktu
+#   GET /list?path=<p>&start=<RFC3339>&end=<RFC3339>
+#   GET /get?path=<p>&start=<RFC3339>&duration=<detik>&format=mp4
+# Port host-nya di-bind ke 127.0.0.1 (lihat docker-compose.yml), jadi akses dari LAN lewat camctl.
+playback: yes
+playbackAddress: :9996
+playbackAllowOrigin: '*'
+
 # Prometheus metrics
 metrics: yes
 metricsAddress: :9998
