@@ -1,49 +1,52 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Cek port & status container homelab. Port dibaca dari .env kalau ada.
+cd "$(dirname "$0")"
+[[ -f .env ]] && { set -a; source .env; set +a; }
 
-# Fungsi untuk ngecek port
+HOST="${1:-localhost}"
+
 check_port() {
-  local host=$1
-  local port=$2
-  nc -zv $host $port &>/dev/null
-  if [ $? -eq 0 ]; then
-    echo "✅ $host:$port is reachable"
+  local name=$1 port=$2
+  if nc -z -w 2 "$HOST" "$port" &>/dev/null; then
+    printf "✅ %-22s %s:%s\n" "$name" "$HOST" "$port"
   else
-    echo "❌ $host:$port is NOT reachable"
+    printf "❌ %-22s %s:%s NOT reachable\n" "$name" "$HOST" "$port"
   fi
 }
 
-# Fungsi untuk ngecek semua docker container
-check_containers() {
-  echo "=== Checking Docker Containers ==="
-  containers=$(sudo docker ps --format "table {{.Names}}\t{{.Status}}")
-  if [ -z "$containers" ]; then
-    echo "❌ No running containers"
-  else
-    echo "$containers"
-  fi
-  echo "=== Done ==="
-}
+echo "=== Checking Services ($HOST) ==="
+check_port "PostgreSQL"          "${POSTGRES_PORT:-5432}"
+check_port "RabbitMQ AMQP"       "${RABBITMQ_AMQP_PORT:-5672}"
+check_port "RabbitMQ Management" "${RABBITMQ_MANAGEMENT_PORT:-15672}"
+check_port "Redis"               "${REDIS_PORT:-6379}"
+check_port "MQTT (EMQX)"         "${MQTT_PORT:-1883}"
+check_port "MQTT WebSocket"      "${MQTT_WS_PORT:-8083}"
+check_port "EMQX Dashboard"      "${EMQX_DASHBOARD_PORT:-18083}"
+check_port "MediaMTX RTSP"       "${MEDIAMTX_PORT:-8554}"
+check_port "MediaMTX RTMP"       "${MEDIAMTX_RTMP_PORT:-1935}"
+check_port "MediaMTX HLS"        "${MEDIAMTX_HLS_PORT:-8888}"
+check_port "MediaMTX WebRTC"     "${MEDIAMTX_WEBRTC_PORT:-8889}"
+check_port "MediaMTX API"        "${MEDIAMTX_API_PORT:-9997}"
+check_port "ClickHouse HTTP"     "${CLICKHOUSE_HTTP_PORT:-8123}"
+check_port "ClickHouse Native"   "${CLICKHOUSE_NATIVE_PORT:-9000}"
 
-echo "=== Checking Services ==="
+echo
+echo "=== Extra checks ==="
+DOCKER="docker"; docker info >/dev/null 2>&1 || DOCKER="sudo docker"
 
-# 1. PostgreSQL
-check_port localhost 5432
+if $DOCKER compose exec -T postgresql psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc \
+     "SELECT extversion FROM pg_extension WHERE extname='vector'" 2>/dev/null | grep -q .; then
+  echo "✅ pgvector extension aktif"
+else
+  echo "❌ pgvector belum aktif (jalankan ./install.sh)"
+fi
 
-# 2. RabbitMQ
-check_port localhost 5672
-check_port localhost 15672
+if command -v duckdb >/dev/null; then
+  echo "✅ DuckDB CLI $(duckdb --version | awk '{print $1}')"
+else
+  echo "❌ DuckDB CLI belum terinstall"
+fi
 
-# 3. Redis
-check_port localhost 6379
-
-# 4. MQTT (EMQX)
-check_port localhost 1883
-check_port localhost 18083  # EMQX Dashboard
-
-# 5. MediaMTX
-check_port localhost 8554  # RTSP
-check_port localhost 8888  # HLS
-
-echo "=== Done ==="
-echo ""
-check_containers
+echo
+echo "=== Docker Containers ==="
+$DOCKER compose ps --format "table {{.Name}}\t{{.Status}}"
