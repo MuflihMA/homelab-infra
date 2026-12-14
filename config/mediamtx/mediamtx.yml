@@ -1,0 +1,89 @@
+###############################################
+# MediaMTX config (homelab)
+# Container port tetap; port host diatur lewat .env
+###############################################
+
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 512
+
+# Auth: siapa saja boleh publish/read (homelab, jaringan lokal).
+# API & metrics dibuka untuk jaringan privat (host docker datang dari 172.x).
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+      - action: playback
+  - user: any
+    pass:
+    ips: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+    permissions:
+      - action: api
+      - action: metrics
+      - action: pprof
+
+# Control API
+api: yes
+apiAddress: :9997
+
+# Prometheus metrics
+metrics: yes
+metricsAddress: :9998
+
+# RTSP
+rtsp: yes
+rtspTransports: [udp, multicast, tcp]
+rtspAddress: :8554
+rtpAddress: :8000
+rtcpAddress: :8001
+
+# RTMP
+rtmp: yes
+rtmpAddress: :1935
+
+# HLS
+hls: yes
+hlsAddress: :8888
+hlsAllowOrigin: '*'
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+
+# WebRTC
+webrtc: yes
+webrtcAddress: :8889
+webrtcAllowOrigin: '*'
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: yes
+# Isi IP LAN server biar WebRTC jalan dari device lain, contoh: ['192.168.1.10']
+webrtcAdditionalHosts: []
+webrtcICEServers2: []
+
+# SRT
+srt: yes
+srtAddress: :8890
+
+# Default untuk semua path
+pathDefaults:
+  source: publisher
+  record: no
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordSegmentDuration: 1h
+  recordDeleteAfter: 7d
+
+paths:
+  # Contoh pull kamera RTSP:
+  # cam1:
+  #   source: rtsp://user:pass@192.168.1.50:554/stream1
+  #   sourceOnDemand: yes
+  all_others:

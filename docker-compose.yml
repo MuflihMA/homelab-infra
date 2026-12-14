@@ -1,86 +1,161 @@
-version: "3.9"
+# Homelab infra
+# Jalankan: ./install.sh   (atau: cp .env.example .env && docker compose up -d)
+
+name: homelab
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
 
+  # ---------------------------------------------------------------- PostgreSQL + pgvector
   postgresql:
-    image: postgres:15
+    <<: *common
+    image: pgvector/pgvector:pg15      # postgres:15 + extension "vector", data dir tetap kompatibel
     container_name: postgresql
-    restart: unless-stopped
-    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: ${TZ}
     ports:
       - "${POSTGRES_PORT}:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
+      - ./config/postgres/init:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
+  # ---------------------------------------------------------------- RabbitMQ
   rabbitmq:
-    image: rabbitmq:3-management
+    <<: *common
+    image: rabbitmq:3.13-management
     container_name: rabbitmq
-    restart: unless-stopped
-    env_file: .env
+    hostname: rabbitmq                 # WAJIB tetap: nama node (rabbit@rabbitmq) nentuin folder data
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+      TZ: ${TZ}
     ports:
       - "${RABBITMQ_AMQP_PORT}:5672"
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
     volumes:
       - ./data/rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
+  # ---------------------------------------------------------------- MQTT broker (EMQX)
   emqx:
-    image: emqx/emqx:latest
+    <<: *common
+    image: emqx/emqx:5.8.6
     container_name: emqx
-    restart: unless-stopped
+    hostname: emqx
+    environment:
+      EMQX_NODE__NAME: emqx@emqx
+      EMQX_DASHBOARD__DEFAULT_USERNAME: ${EMQX_DASHBOARD_USER}
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD}
+      TZ: ${TZ}
     ports:
-      - "1883:1883"       # MQTT
-      - "18083:18083"     # Dashboard
+      - "${MQTT_PORT}:1883"            # MQTT
+      - "${MQTT_WS_PORT}:8083"         # MQTT over WebSocket
+      - "${EMQX_DASHBOARD_PORT}:18083" # Dashboard
+    volumes:
+      - emqx_data:/opt/emqx/data
+      - emqx_log:/opt/emqx/log
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
+  # ---------------------------------------------------------------- Redis
   redis:
+    <<: *common
     image: redis:7
     container_name: redis
-    restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     ports:
       - "${REDIS_PORT}:6379"
     volumes:
       - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
+  # ---------------------------------------------------------------- MediaMTX (RTSP/HLS/WebRTC/SRT)
   mediamtx:
-    image: bluenviron/mediamtx
+    <<: *common
+    image: bluenviron/mediamtx:latest
     container_name: mediamtx
-    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
     ports:
       - "${MEDIAMTX_PORT}:8554"         # RTSP
+      - "8000:8000/udp"                 # RTSP over UDP (RTP)
+      - "8001:8001/udp"                 # RTSP over UDP (RTCP)
+      - "${MEDIAMTX_RTMP_PORT}:1935"    # RTMP
       - "${MEDIAMTX_HLS_PORT}:8888"     # HLS
-      - "${MEDIAMTX_WEBRTC_PORT}:8889"  # FIX: WebRTC port 8443 -> 8889 (sesuai mediamtx.yml)
-      - "8189:8189/udp"                 # WebRTC local UDP
-      - "8189:8189/tcp"                 # WebRTC local TCP
+      - "${MEDIAMTX_WEBRTC_PORT}:8889"  # WebRTC (HTTP/WHEP)
+      - "8189:8189/udp"                 # WebRTC ICE UDP
+      - "8189:8189/tcp"                 # WebRTC ICE TCP
       - "8890:8890/udp"                 # SRT
-      - "9997:9997"                     # Control API
-      - "9998:9998"                     # Metrics
+      - "${MEDIAMTX_API_PORT}:9997"     # Control API
+      - "${MEDIAMTX_METRICS_PORT}:9998" # Metrics (Prometheus)
     volumes:
-      - ./data/mediamtx:/var/mediamtx
-    command: /var/mediamtx/mediamtx.yml
+      - ./config/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+      - ./data/mediamtx/recordings:/recordings
 
+  # ---------------------------------------------------------------- ClickHouse
+  clickhouse:
+    <<: *common
+    image: clickhouse/clickhouse-server:25.8
+    container_name: clickhouse
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      TZ: ${TZ}
+    ports:
+      - "${CLICKHOUSE_HTTP_PORT}:8123"   # HTTP (Play UI: /play)
+      - "${CLICKHOUSE_NATIVE_PORT}:9000" # Native TCP
+    volumes:
+      - ./data/clickhouse:/var/lib/clickhouse
+      - ./data/clickhouse-logs:/var/log/clickhouse-server
+      - ./config/clickhouse/config.d/homelab.xml:/etc/clickhouse-server/config.d/homelab.xml:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    cap_add:
+      - SYS_NICE
+      - IPC_LOCK
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$${CLICKHOUSE_USER}\" --password \"$${CLICKHOUSE_PASSWORD}\" -q 'SELECT 1' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
-#  mediamtx:
-#    image: bluenviron/mediamtx
-#    container_name: mediamtx
-#    restart: unless-stopped
-#    ports:
-#      - "${MEDIAMTX_PORT}:8554"
-#      - "${MEDIAMTX_HLS_PORT}:8888"
-#      - "${MEDIAMTX_WEBRTC_PORT}:8443"
-#    volumes:
-#      - ./data/mediamtx:/var/mediamtx
-#    command: /var/mediamtx/mediamtx.yml
-
-
-#  mediamtx:
-#    image: bluenviron/mediamtx
-#    container_name: mediamtx
-#    restart: unless-stopped
-#    ports:
-#      - "${MEDIAMTX_PORT}:8554"   # RTSP
-#      - "${MEDIAMTX_HLS_PORT}:8888"
-#      - "${MEDIAMTX_WEBRTC_PORT}:8443"
-#    volumes:
-#      - ./data/mediamtx:/var/mediamtx
-#    command:
-#      - ./data/mediamtx/mediamtx.yml
+volumes:
+  emqx_data:
+  emqx_log:
