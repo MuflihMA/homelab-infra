@@ -26,7 +26,8 @@ check_port "MediaMTX RTSP"       "${MEDIAMTX_PORT:-8554}"
 check_port "MediaMTX RTMP"       "${MEDIAMTX_RTMP_PORT:-1935}"
 check_port "MediaMTX HLS"        "${MEDIAMTX_HLS_PORT:-8888}"
 check_port "MediaMTX WebRTC"     "${MEDIAMTX_WEBRTC_PORT:-8889}"
-check_port "MediaMTX API"        "${MEDIAMTX_API_PORT:-9997}"
+check_port "MediaMTX API"        "${MEDIAMTX_API_PORT:-9997}"       # cuma 127.0.0.1
+check_port "MediaMTX Playback"   "${MEDIAMTX_PLAYBACK_PORT:-9996}"  # cuma 127.0.0.1
 check_port "ClickHouse HTTP"     "${CLICKHOUSE_HTTP_PORT:-8123}"
 check_port "ClickHouse Native"   "${CLICKHOUSE_NATIVE_PORT:-9000}"
 

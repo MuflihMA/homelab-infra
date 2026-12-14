@@ -68,19 +68,25 @@ if [[ $INSTALL_DUCKDB -eq 1 ]]; then
   ver="${DUCKDB_VERSION:-latest}"
   case "$(uname -m)" in
     x86_64|amd64) arch=amd64 ;;
-    aarch64|arm64) arch=aarch64 ;;
+    aarch64|arm64) arch=arm64 ;;
     *) echo "Arsitektur $(uname -m) tidak didukung"; exit 1 ;;
   esac
+  # "latest" -> cari tag-nya dulu, karena nama file beda antar versi
   if [[ "$ver" == "latest" ]]; then
-    url="https://github.com/duckdb/duckdb/releases/latest/download/duckdb_cli-linux-${arch}.zip"
-  else
-    url="https://github.com/duckdb/duckdb/releases/download/${ver}/duckdb_cli-linux-${arch}.zip"
+    ver="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/duckdb/duckdb/releases/latest)"
+    ver="${ver##*/}"
   fi
+  base="https://github.com/duckdb/duckdb/releases/download/${ver}"
   info "Install DuckDB CLI ($ver, $arch)"
   tmp="$(mktemp -d)"
-  curl -fsSL "$url" -o "$tmp/duckdb.zip"
-  python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmp/duckdb.zip" "$tmp" \
-    || unzip -o -q "$tmp/duckdb.zip" -d "$tmp"
+  if [[ "$ver" == v1.* ]]; then
+    curl -fsSL "$base/duckdb_cli-linux-${arch}.zip" -o "$tmp/duckdb.zip"
+    python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmp/duckdb.zip" "$tmp"
+  else
+    # sejak v2.0: duckdb-cli-*.tar.gz
+    curl -fsSL "$base/duckdb-cli-linux-${arch}.tar.gz" -o "$tmp/duckdb.tar.gz"
+    tar -xzf "$tmp/duckdb.tar.gz" -C "$tmp"
+  fi
   $SUDO install -m 0755 "$tmp/duckdb" /usr/local/bin/duckdb
   rm -rf "$tmp"
   duckdb --version

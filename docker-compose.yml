@@ -118,7 +118,9 @@ services:
       - "8189:8189/udp"                 # WebRTC ICE UDP
       - "8189:8189/tcp"                 # WebRTC ICE TCP
       - "8890:8890/udp"                 # SRT
-      - "${MEDIAMTX_API_PORT}:9997"     # Control API
+      # API & playback hanya dari host ini (camctl), bukan dari LAN
+      - "127.0.0.1:${MEDIAMTX_API_PORT}:9997"                 # Control API
+      - "127.0.0.1:${MEDIAMTX_PLAYBACK_PORT:-9996}:9996"      # Playback (klip rekaman)
       - "${MEDIAMTX_METRICS_PORT}:9998" # Metrics (Prometheus)
     volumes:
       - ./config/mediamtx/mediamtx.yml:/mediamtx.yml:ro
